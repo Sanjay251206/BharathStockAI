@@ -1,0 +1,100 @@
+project:
+  name: "BharatStock AI"
+  version: "0.2.0"
+  phase: 14
+  timezone: "Asia/Kolkata"
+
+paths:
+  data_raw: "data/raw"
+  data_processed: "data/processed"
+  data_features: "data/processed/features"
+  data_reference: "data/reference"
+  data_external: "data/external"
+  models_trained: "models/trained"
+  models_experiments: "models/experiments"
+  models_metadata: "models/metadata"
+  reports: "reports"
+  logs: "logs"
+  duckdb_path: "data/processed/bharatstock.duckdb"
+  sqlite_metadata_path: "data/processed/metadata.db"
+
+universe:
+  eligible_series:
+    - "EQ"
+  nse_equity_list_url: "https://archives.nseindia.com/content/equities/EQUITY_L.csv"
+  local_reference_csv: "data/reference/nse_equity_l.csv"
+  pilot_symbols:
+    - "RELIANCE"
+    - "TCS"
+    - "HDFCBANK"
+    - "INFY"
+    - "ICICIBANK"
+    - "ITC"
+    - "SBIN"
+    - "BHARTIARTL"
+    - "LT"
+    - "HINDUNILVR"
+    - "KOTAKBANK"
+    - "AXISBANK"
+    - "MARUTI"
+    - "SUNPHARMA"
+    - "TITAN"
+    - "WIPRO"
+    - "NTPC"
+    - "ONGC"
+    - "ASIANPAINT"
+    - "BAJFINANCE"
+  benchmark_indices:
+    - symbol: "^NSEI"
+      name: "NIFTY 50"
+      source_hint: "yfinance_secondary"
+    - symbol: "^NSEBANK"
+      name: "NIFTY BANK"
+      source_hint: "yfinance_secondary"
+
+ingestion:
+  default_lookback_years: 10
+  request_timeout_seconds: 20
+  rate_limit_seconds: 0.6
+  max_retries: 3
+  allow_yfinance_secondary_fallback: true
+  nse_base_url: "https://www.nseindia.com"
+  nse_historical_api: "https://www.nseindia.com/api/historical/cm/equity"
+  nse_corporate_actions_api: "https://www.nseindia.com/api/corporates-corporateActions"
+  nse_announcements_api: "https://www.nseindia.com/api/corporate-announcements"
+  user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+
+validation:
+  max_single_day_abs_return_without_ca: 0.25
+  max_trading_gap_days_warning: 7
+  stale_data_threshold_days: 5
+  require_positive_prices: true
+  require_ohlc_consistency: true
+  forbid_future_dates: true
+  forbid_mixed_adjustment: true
+
+ml:
+  horizons: [5, 20, 60, 120, 252]
+  random_seed: 42
+  walk_forward_folds: 3
+  min_train_dates: 250
+  test_fraction: 0.2
+  high_confidence_threshold: 0.58
+  risk_free_rate_annual: 0.065
+
+recommendation_weights:
+  fundamental: 0.25
+  technical: 0.20
+  quantitative: 0.15
+  ml: 0.20
+  sentiment: 0.10
+  regime_risk: 0.10
+
+backtest_costs:
+  brokerage_pct: 0.0003
+  stt_pct: 0.001
+  exchange_txn_pct: 0.0000325
+  sebi_fee_pct: 0.000001
+  gst_on_charges_pct: 0.18
+  stamp_duty_buy_pct: 0.00015
+  slippage_pct: 0.0005
