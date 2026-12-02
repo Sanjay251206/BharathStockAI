@@ -24,7 +24,7 @@ BharatStock AI is a local-first, modular, explainable equity research platform f
 - **Node.js:** 18+ (for React frontend)
 
 ```powershell
-cd C:\Users\DELL\.gemini\antigravity\scratch\bharatstock-ai
+cd <path-to>\bharatstock-ai
 
 # 1. Create & activate Python virtual environment
 python -m venv .venv
@@ -76,7 +76,7 @@ API docs are available at `http://127.0.0.1:8000/docs`. If `frontend/dist` is bu
 ### 5. Start the React Dev Server (Hot Reload)
 In a second PowerShell terminal:
 ```powershell
-cd C:\Users\DELL\.gemini\antigravity\scratch\bharatstock-ai\frontend
+cd <path-to>\bharatstock-ai\frontend
 npm run dev
 ```
 Open `http://localhost:5173`.

@@ -10,6 +10,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from fastapi.responses import PlainTextResponse
 
 from backend.app.core.platform import PlatformContext, clean_json
+from backend.app.core.security import require_local_or_token, validate_symbol_param
 from backend.app.schemas.api_models import (
     AssistantQueryRequest,
     BacktestRequest,
@@ -169,9 +170,10 @@ def get_stock_detail(
     fetch_live: bool = Query(False),
     ctx: PlatformContext = Depends(get_platform),
 ) -> dict:
-    res = ctx.get_stock_deep_analysis(symbol, fetch_live_if_missing=fetch_live)
+    clean_sym = validate_symbol_param(symbol)
+    res = ctx.get_stock_deep_analysis(clean_sym, fetch_live_if_missing=fetch_live)
     if not res.get("available"):
-        raise HTTPException(status_code=404, detail=res.get("error", f"Symbol {symbol} not found"))
+        raise HTTPException(status_code=404, detail=res.get("error", f"Symbol {clean_sym} not found"))
     return res
 
 
@@ -181,7 +183,7 @@ def get_stock_history(
     limit: int = Query(252, ge=10, le=3000),
     ctx: PlatformContext = Depends(get_platform),
 ) -> dict:
-    sym = symbol.strip().upper()
+    sym = validate_symbol_param(symbol)
     panel = ctx.load_feature_panel()
     if not panel.empty:
         sub = panel[panel["symbol"] == sym].sort_values("date").tail(limit)
@@ -257,13 +259,15 @@ def export_scanner_csv(
     category: str = "all",
     ctx: PlatformContext = Depends(get_platform),
 ) -> PlainTextResponse:
+    import re
+    safe_cat = re.sub(r"[^a-zA-Z0-9_-]", "", category) or "all"
     records = ctx.get_scanner_records()
     res = StockScanner.filter_and_sort(records=records, category=category, page=1, page_size=5000)
     csv_text = StockScanner.to_csv(res["items"])
     return PlainTextResponse(
         content=csv_text,
         media_type="text/csv",
-        headers={"Content-Disposition": f"attachment; filename=bharatstock_scanner_{category}.csv"},
+        headers={"Content-Disposition": f"attachment; filename=bharatstock_scanner_{safe_cat}.csv"},
     )
 
 
@@ -305,7 +309,7 @@ def get_news_feed(
     return clean_json({"count": len(rows), "articles": rows})
 
 
-@router.get("/portfolio")
+@router.get("/portfolio", dependencies=[Depends(require_local_or_token)])
 def get_portfolio(ctx: PlatformContext = Depends(get_platform)) -> dict:
     analytics = ctx.portfolio.compute_portfolio_analytics(
         risk_free_rate_annual=ctx.config.ml.risk_free_rate_annual
@@ -313,11 +317,12 @@ def get_portfolio(ctx: PlatformContext = Depends(get_platform)) -> dict:
     return clean_json(analytics)
 
 
-@router.post("/portfolio/holdings")
+@router.post("/portfolio/holdings", dependencies=[Depends(require_local_or_token)])
 def add_portfolio_holding(req: HoldingCreateRequest, ctx: PlatformContext = Depends(get_platform)) -> dict:
+    clean_sym = validate_symbol_param(req.symbol)
     try:
         holding = ctx.portfolio.add_or_update_holding(
-            symbol=req.symbol,
+            symbol=clean_sym,
             quantity=req.quantity,
             avg_buy_price=req.avg_buy_price,
             purchase_date=req.purchase_date,
@@ -329,11 +334,12 @@ def add_portfolio_holding(req: HoldingCreateRequest, ctx: PlatformContext = Depe
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/portfolio/sell")
+@router.post("/portfolio/sell", dependencies=[Depends(require_local_or_token)])
 def sell_portfolio_holding(req: HoldingSellRequest, ctx: PlatformContext = Depends(get_platform)) -> dict:
+    clean_sym = validate_symbol_param(req.symbol)
     try:
         res = ctx.portfolio.record_sell(
-            symbol=req.symbol,
+            symbol=clean_sym,
             quantity=req.quantity,
             sell_price=req.sell_price,
             sell_date=req.sell_date,
@@ -345,15 +351,16 @@ def sell_portfolio_holding(req: HoldingSellRequest, ctx: PlatformContext = Depen
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.delete("/portfolio/holdings/{symbol}")
+@router.delete("/portfolio/holdings/{symbol}", dependencies=[Depends(require_local_or_token)])
 def delete_portfolio_holding(symbol: str, ctx: PlatformContext = Depends(get_platform)) -> dict:
-    removed = ctx.portfolio.delete_holding(symbol)
+    clean_sym = validate_symbol_param(symbol)
+    removed = ctx.portfolio.delete_holding(clean_sym)
     if not removed:
-        raise HTTPException(status_code=404, detail=f"Holding {symbol} not found")
-    return {"status": "deleted", "symbol": symbol.upper()}
+        raise HTTPException(status_code=404, detail=f"Holding {clean_sym} not found")
+    return {"status": "deleted", "symbol": clean_sym}
 
 
-@router.get("/risk")
+@router.get("/risk", dependencies=[Depends(require_local_or_token)])
 def get_risk_analysis(ctx: PlatformContext = Depends(get_platform)) -> dict:
     analytics = ctx.portfolio.compute_portfolio_analytics(
         risk_free_rate_annual=ctx.config.ml.risk_free_rate_annual
@@ -452,7 +459,7 @@ def _bg_run_pipeline(ctx: PlatformContext, req: DataRefreshRequest, train_only: 
         ctx.job_status = {"running": False, "last_job": "failed", "last_error": str(exc)}
 
 
-@router.post("/models/train")
+@router.post("/models/train", dependencies=[Depends(require_local_or_token)])
 def trigger_model_training(background_tasks: BackgroundTasks, ctx: PlatformContext = Depends(get_platform)) -> dict:
     if ctx.job_status.get("running"):
         return {"status": "already_running", "job_status": ctx.job_status}
@@ -465,7 +472,7 @@ def get_data_quality(ctx: PlatformContext = Depends(get_platform)) -> dict:
     return ctx.get_data_quality_payload()
 
 
-@router.post("/data/refresh")
+@router.post("/data/refresh", dependencies=[Depends(require_local_or_token)])
 def trigger_data_refresh(
     req: DataRefreshRequest,
     background_tasks: BackgroundTasks,
@@ -492,7 +499,7 @@ def get_settings(ctx: PlatformContext = Depends(get_platform)) -> dict:
     })
 
 
-@router.put("/settings/weights")
+@router.put("/settings/weights", dependencies=[Depends(require_local_or_token)])
 def update_weights(req: WeightsUpdateRequest, ctx: PlatformContext = Depends(get_platform)) -> dict:
     total = req.fundamental + req.technical + req.quantitative + req.ml + req.sentiment + req.regime_risk
     if total <= 0:

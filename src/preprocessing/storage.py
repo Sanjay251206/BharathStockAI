@@ -156,8 +156,14 @@ class StorageManager:
             )
 
     def get_processed_symbol_path(self, symbol: str) -> Path:
-        safe_sym = symbol.upper().replace("^", "IDX_")
-        return self.market_processed_dir / f"{safe_sym}.parquet"
+        clean = symbol.strip().upper()
+        if not clean or ".." in clean or "/" in clean or "\\" in clean:
+            raise ValueError(f"Invalid symbol path component: {symbol!r}")
+        safe_sym = clean.replace("^", "IDX_")
+        out_path = (self.market_processed_dir / f"{safe_sym}.parquet").resolve()
+        if out_path.parent != self.market_processed_dir.resolve():
+            raise ValueError(f"Invalid symbol path traversal attempt: {symbol!r}")
+        return out_path
 
     def write_processed_symbol_parquet(self, df: pd.DataFrame, symbol: str) -> Path:
         """Persist a validated, schema-aligned processed OHLCV Parquet file for a symbol."""
@@ -273,20 +279,6 @@ class StorageManager:
             return pd.DataFrame()
         with duckdb.connect(str(self.duckdb_path), read_only=True) as con:
             return con.execute(sql).df()
-
-    def save_json_record(self, table: str, key_col: str, key_val: str, payload: dict[str, Any]) -> None:
-        """Generic helper for reading/writing JSON snapshots when needed."""
-        with sqlite3.connect(self.sqlite_path) as conn:
-            conn.execute(
-                f"DELETE FROM {table} WHERE {key_col} = ?",  # noqa: S608
-                (key_val,),
-            )
-            cols = ", ".join(payload.keys())
-            placeholders = ", ".join("?" for _ in payload)
-            conn.execute(
-                f"INSERT INTO {table} ({cols}) VALUES ({placeholders})",  # noqa: S608
-                tuple(payload.values()),
-            )
 
     def record_ingestion_run(
         self,

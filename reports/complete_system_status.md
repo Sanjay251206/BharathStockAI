@@ -94,7 +94,7 @@ Executed with `t -> t+1` execution lag, max `5` positions, `20`-session rebalanc
 ## 7. Exact Windows PowerShell Commands to Start & Operate
 
 ```powershell
-cd C:\Users\DELL\.gemini\antigravity\scratch\bharatstock-ai
+cd <path-to>\bharatstock-ai
 
 # 1. Run full pipeline (ingestion + features + fundamentals + news + ML training + backtests)
 .\.venv\Scripts\python.exe -m src.pipelines.full_pipeline
@@ -106,7 +106,7 @@ cd C:\Users\DELL\.gemini\antigravity\scratch\bharatstock-ai
 .\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 
 # 4. Optional: Start React Dev Server with hot reload (in a second terminal)
-cd C:\Users\DELL\.gemini\antigravity\scratch\bharatstock-ai\frontend
+cd <path-to>\bharatstock-ai\frontend
 npm run dev
 ```
 
